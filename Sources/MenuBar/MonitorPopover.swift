@@ -4,17 +4,26 @@ import SwiftUI
 
 struct MonitorPopover: View {
     @ObservedObject var monitor: Monitor
+    @State private var configuring = false
+
+    private var needsSetup: Bool {
+        if case .setup = monitor.status { return true }
+        return false
+    }
 
     var body: some View {
-        PopoverContents(
-            status: monitor.status,
-            host: monitor.host,
-            dashboardURL: monitor.dashboardURL,
-            isPaused: monitor.isPaused,
-            refresh: monitor.refresh,
-            togglePause: monitor.togglePause,
-            quit: { NSApp.terminate(nil) }
-        )
+        if configuring || needsSetup {
+            ConnectionView(isLocal: monitor.isLocal, canGoBack: !needsSetup) {
+                configuring = false
+                monitor.reconnect()
+            } close: { configuring = false }
+        } else {
+            PopoverContents(
+                status: monitor.status, host: monitor.host, dashboardURL: monitor.dashboardURL,
+                isPaused: monitor.isPaused, refresh: monitor.refresh, togglePause: monitor.togglePause,
+                quit: { NSApp.terminate(nil) }, configure: { configuring = true }
+            )
+        }
     }
 }
 
@@ -26,13 +35,20 @@ struct PopoverContents: View {
     let refresh: () -> Void
     let togglePause: () -> Void
     let quit: () -> Void
+    var configure: () -> Void = {}
+    @State var showingLast = false
+    private var history: LastRun? { showingLast ? status.snapshot?.lastRun : nil }
 
     var body: some View {
         VStack(alignment: .leading, spacing: 12) {
             header
             Divider()
 
-            if let snapshot = status.snapshot {
+            if let history {
+                modelRow(history.model)
+                rates(generation: history.generationTPS, prefill: history.prefillTPS,
+                      generationLabel: history.isEstimated ? "Generation · est. avg" : "Generation · avg")
+            } else if let snapshot = status.snapshot {
                 metrics(snapshot)
             } else if let detail = status.detail {
                 Text(detail)
@@ -42,7 +58,7 @@ struct PopoverContents: View {
             }
 
             if let host {
-                Label(host, systemImage: "network")
+                Label(host, systemImage: host == "This Mac" ? "desktopcomputer" : "network")
                     .font(.caption)
                     .foregroundStyle(.secondary)
                     .lineLimit(1)
@@ -55,38 +71,76 @@ struct PopoverContents: View {
             controls
         }
         .padding(16)
-        .frame(width: 304)
+        .frame(width: 320)
         .fixedSize(horizontal: false, vertical: true)
+        .onDisappear { showingLast = false }
+        .onChange(of: status.snapshot?.showingRates == true) { _, live in
+            if live { showingLast = false }
+        }
     }
 
     private var header: some View {
-        HStack(spacing: 10) {
-            Image(systemName: status.symbol)
-                .font(.system(size: 17, weight: .medium))
-                .foregroundStyle(status.tint)
-                .frame(width: 36, height: 36)
-                .background(status.tint.opacity(0.12), in: RoundedRectangle(cornerRadius: 9))
+        HStack(spacing: 8) {
+            Image(nsImage: Brand.icon)
+                .resizable()
+                .frame(width: 46, height: 46)
+                .padding(.leading, -4)
                 .accessibilityHidden(true)
 
-            VStack(alignment: .leading, spacing: 2) {
+            VStack(alignment: .leading, spacing: 4) {
                 Text("oMLX Remote Monitor").font(.headline)
-                Text(status.title)
-                    .font(.subheadline)
-                    .foregroundStyle(.secondary)
+                HStack(spacing: 4) {
+                    Image(systemName: history == nil ? status.symbol : "clock.arrow.circlepath")
+                        .foregroundStyle(history == nil ? status.tint : Color.secondary)
+                    Text(history == nil ? status.title : "Last run").foregroundStyle(.secondary)
+                }
+                .font(.subheadline)
             }
             .accessibilityElement(children: .combine)
+            Spacer(minLength: 0)
+            if status.snapshot?.lastRun != nil {
+                Button {
+                    showingLast.toggle()
+                } label: {
+                    HStack(spacing: 3) {
+                        if history == nil { Image(systemName: "chevron.left") }
+                        Text(history == nil ? "Last run" : "Now")
+                        if history != nil { Image(systemName: "chevron.right") }
+                    }
+                    .font(.caption.weight(.medium))
+                    .fixedSize()
+                }
+                .buttonStyle(MonitorButtonStyle())
+                .accessibilityLabel(history == nil ? "View last run" : "Return to current status")
+            }
+        }
+    }
+
+    private func modelRow(_ name: String?) -> some View {
+        HStack(alignment: .firstTextBaseline, spacing: 8) {
+            Text("Model").foregroundStyle(.secondary).fixedSize()
+            Spacer(minLength: 0)
+            Text(name ?? "—").multilineTextAlignment(.trailing)
+                .lineLimit(3).fixedSize(horizontal: false, vertical: true)
+                .help(name ?? "No loaded model")
+        }
+        .font(.subheadline)
+        .accessibilityElement(children: .combine)
+    }
+
+    private func rates(generation: Double?, prefill: Double?, generationLabel: String = "Generation") -> some View {
+        HStack(spacing: 10) {
+            rate(generationLabel, generation)
+            rate("Prefill", prefill)
         }
     }
 
     private func metrics(_ snapshot: Snapshot) -> some View {
         VStack(alignment: .leading, spacing: 10) {
-            detailRow("Model", snapshot.model ?? "—")
+            modelRow(snapshot.model)
 
-            if snapshot.generationTPS != nil || snapshot.prefillTPS != nil {
-                HStack(spacing: 10) {
-                    rate("Generation", snapshot.generationTPS)
-                    rate("Prefill", snapshot.prefillTPS)
-                }
+            if snapshot.showingRates {
+                rates(generation: snapshot.generationTPS, prefill: snapshot.prefillTPS)
             }
 
             if let percent = snapshot.prefillPercent {
@@ -173,6 +227,11 @@ struct PopoverContents: View {
 
             Spacer(minLength: 4)
 
+            Button(action: configure) {
+                Label("Connection", systemImage: "gearshape").labelStyle(.iconOnly)
+            }
+            .help("Connection and pairing")
+
             if let dashboardURL {
                 Button {
                     NSWorkspace.shared.open(dashboardURL)
@@ -188,7 +247,7 @@ struct PopoverContents: View {
     }
 }
 
-private struct MonitorButtonStyle: ButtonStyle {
+struct MonitorButtonStyle: ButtonStyle {
     @Environment(\.isEnabled) private var enabled
 
     func makeBody(configuration: Configuration) -> some View {

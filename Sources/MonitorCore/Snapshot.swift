@@ -15,9 +15,11 @@ public struct Snapshot: Codable, Sendable, Equatable {
     public let queued: Int
     public let memoryBytes: Int64?
     public let unloadSeconds: Int?
+    public let lastRun: LastRun?
 
     public init(phase: Phase, model: String?, generationTPS: Double?, prefillTPS: Double?,
-                prefillPercent: Int?, active: Int, queued: Int, memoryBytes: Int64?, unloadSeconds: Int?) {
+                prefillPercent: Int?, active: Int, queued: Int, memoryBytes: Int64?, unloadSeconds: Int?,
+                lastRun: LastRun? = nil) {
         self.phase = phase
         self.model = model
         self.generationTPS = generationTPS
@@ -27,6 +29,7 @@ public struct Snapshot: Codable, Sendable, Equatable {
         self.queued = queued
         self.memoryBytes = memoryBytes
         self.unloadSeconds = unloadSeconds
+        self.lastRun = lastRun
     }
 
     public var phaseLabel: String {
@@ -37,6 +40,8 @@ public struct Snapshot: Codable, Sendable, Equatable {
         default: return phase.rawValue.capitalized
         }
     }
+
+    public var showingRates: Bool { phase == .generating || phase == .prefilling }
 
     public var menuTitle: String {
         switch phase {
@@ -51,7 +56,6 @@ public struct Snapshot: Codable, Sendable, Equatable {
     public var pollInterval: TimeInterval {
         switch phase {
         case .idle: return 5
-        case .ready: return 2
         default: return 1
         }
     }

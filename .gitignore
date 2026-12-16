@@ -5,6 +5,10 @@ dist/
 *.token
 *.key
 client.json
+last-run.json
+.client.*
+.last-run.*
+.config/omlx-remote-monitor/
 .env*
 xcuserdata/
 

@@ -24,8 +24,8 @@ final class Relay {
     static let port: UInt16 = 18082
     private let listener: NWListener
     private let queue = DispatchQueue(label: "omlx-monitor-relay")
-    private let session = pinnedSession()
     private let home = FileManager.default.homeDirectoryForCurrentUser
+    private let sampler: RelaySampler
     private var clients: [ObjectIdentifier: RelayClient] = [:]
 
     init() throws {
@@ -35,6 +35,7 @@ final class Relay {
         parameters.requiredInterfaceType = .loopback
         // requiredLocalEndpoint already supplies the port.
         listener = try NWListener(using: parameters)
+        sampler = RelaySampler(file: home.appendingPathComponent(".config/omlx-remote-monitor/last-run.json"))
     }
 
     func start() {
@@ -49,7 +50,7 @@ final class Relay {
                 return
             }
             let id = ObjectIdentifier(connection)
-            let client = RelayClient(connection: connection, queue: queue, home: home, session: session) { [weak self] in
+            let client = RelayClient(connection: connection, queue: queue, home: home, sampler: sampler) { [weak self] in
                 self?.clients.removeValue(forKey: id)
             }
             clients[id] = client
@@ -59,23 +60,58 @@ final class Relay {
     }
 }
 
+private actor RelaySampler {
+    private let file: URL
+    private let session = pinnedSession()
+    private lazy var retention = RunRetention(file: file)
+    private var inFlight: Task<Snapshot, Error>?
+    private var lastUsagePoll: ContinuousClock.Instant?
+
+    init(file: URL) { self.file = file }
+
+    func status(for upstream: ActivityRequest) async throws -> Snapshot {
+        if let inFlight { return try await inFlight.value }
+        let task = Task { try await refresh(upstream) }
+        inFlight = task
+        defer { inFlight = nil }
+        return try await task.value
+    }
+
+    private func refresh(_ upstream: ActivityRequest) async throws -> Snapshot {
+        let now = ContinuousClock.now
+        let pollHistory = lastUsagePoll.map { $0.duration(to: now) >= .seconds(5) } ?? true
+        if pollHistory { lastUsagePoll = now }
+        async let history = pollHistory ? upstream.usage(using: session) : nil
+        do {
+            let activity = try await upstream.activity(using: session)
+            let status = retention.observe(activity)
+            guard pollHistory else { return status }
+            retention.observeHistory(await history, at: now)
+            return retention.addingLatest(to: status)
+        } catch {
+            retention.observeHistory(nil)
+            throw error
+        }
+    }
+}
+
 // The listener queue owns all mutable connection state.
 private final class RelayClient: @unchecked Sendable {
     private let connection: NWConnection
     private let queue: DispatchQueue
     private let home: URL
-    private let session: URLSession
+    private let sampler: RelaySampler
     private let timer: DispatchSourceTimer
     private let onClose: () -> Void
     private var input = Data()
     private var closed = false
     private var work: Task<Void, Never>?
 
-    init(connection: NWConnection, queue: DispatchQueue, home: URL, session: URLSession, onClose: @escaping () -> Void) {
+    init(connection: NWConnection, queue: DispatchQueue, home: URL, sampler: RelaySampler, onClose: @escaping () -> Void) {
         self.connection = connection
         self.queue = queue
         self.home = home
-        self.session = session
+        self.sampler = sampler
         self.onClose = onClose
         timer = DispatchSource.makeTimerSource(queue: queue)
     }
@@ -116,8 +152,8 @@ private final class RelayClient: @unchecked Sendable {
         do {
             let request = try RelayRequest(data: input)
             input = Data()
-            work = Task { [weak self, queue, home, session] in
-                let reply = await Self.status(for: request, home: home, session: session)
+            work = Task { [weak self, queue, home, sampler] in
+                let reply = await Self.status(for: request, home: home, sampler: sampler)
                 queue.async { [weak self] in self?.send(reply) }
             }
         } catch let status as HTTPStatus {
@@ -127,7 +163,7 @@ private final class RelayClient: @unchecked Sendable {
         }
     }
 
-    private static func status(for request: RelayRequest, home: URL, session: URLSession) async -> Data {
+    private static func status(for request: RelayRequest, home: URL, sampler: RelaySampler) async -> Data {
         let upstream: ActivityRequest
         do {
             let tokenURL = home.appendingPathComponent(".config/omlx-remote-monitor/relay.token")
@@ -139,7 +175,8 @@ private final class RelayClient: @unchecked Sendable {
             return HTTPStatus.unavailable.response()
         }
         do {
-            let body = try await upstream.filteredStatus(using: session)
+            let status = try await sampler.status(for: upstream)
+            let body = try JSONEncoder().encode(status)
             return HTTPStatus.ok.response(body: body)
         } catch {
             return HTTPStatus.badGateway.response()

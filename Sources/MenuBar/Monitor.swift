@@ -50,15 +50,23 @@ enum MonitorStatus {
         return nil
     }
 
-    var menuTitle: String { snapshot?.menuTitle ?? "" }
+    var menuTitle: String {
+        if let snapshot { return snapshot.menuTitle }
+        switch self {
+        case .setup: return "Set up"
+        case .paused: return "Paused"
+        case .unauthorized, .unavailable, .invalidResponse: return "Offline"
+        default: return ""
+        }
+    }
 
     var detail: String? {
         switch self {
         case .connecting: "Checking the oMLX server…"
         case .paused: "Resume to see live model activity."
         case .sleeping: nil
-        case .setup: "Run install-client.sh, then refresh."
-        case .unauthorized: "Run install-client.sh again, then refresh."
+        case .setup: "Choose which Mac to monitor."
+        case .unauthorized: "Open Connection to pair again."
         case .unavailable: "Check that the server and Tailscale are running."
         case .invalidResponse: "The monitor couldn’t read the server’s status."
         case .live: nil
@@ -79,6 +87,13 @@ final class Monitor: ObservableObject {
     private var retryDelay: TimeInterval = 5
 
     var dashboardURL: URL? { client?.dashboardURL }
+    var isLocal: Bool { client?.isLocal == true }
+
+    func reconnect() {
+        if isPaused { isPaused = false }
+        status = .connecting
+        refresh()
+    }
 
     func refresh() {
         guard !isPaused, !isSleeping else { return }

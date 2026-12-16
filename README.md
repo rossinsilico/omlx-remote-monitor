@@ -1,68 +1,65 @@
-# oMLX Remote Monitor
+<p align="center"><img src="Resources/AppIcon.svg" width="108" height="108" alt="Penguin with a blue waveform"></p>
+<h1 align="center">oMLX Remote Monitor</h1>
+<p align="center">Watch oMLX read, generate and return to Ready from either Mac.</p>
 
-Watch [oMLX](https://github.com/jundot/omlx) generate on another Mac. The menu bar shows **47.8 tok/s** during generation, prompt progress during prefill, and the server state between requests. Click for the active model, memory, queue and unload countdown.
+<p align="center">
+  <img src="docs/preview.png" width="320" alt="Live prompt and generation speeds with a Last run button">
+  <img src="docs/last-run.png" width="320" alt="Last run with average generation speed, prefill speed and a Now button">
+</p>
 
-<img src="docs/preview.png" width="304" alt="Sample menu showing generation and prefill speed, progress, requests and model memory">
+Use the same lightweight Swift app on the Mac running [oMLX](https://github.com/jundot/omlx) and on any other Mac in your tailnet. The viewing Mac needs no model weights, inference runtime, admin key or SSH tunnel.
 
-The viewing Mac runs a native Swift app. It needs no model weights, inference runtime, SSH tunnel or oMLX admin key. A small relay on the inference Mac reads the local activity API and shares a filtered snapshot over [Tailscale Serve](https://tailscale.com/docs/features/tailscale-serve).
+The menu bar follows each request. **PP 64%** means oMLX has read 64% of the prompt. During generation, the waveform shows the current speed in tokens per second. The checkmark and **Ready** return when the model is waiting for the next request. **Idle** means no model is loaded.
 
-## Install
+Hover for the last run’s prompt processing (PP) speed and average token generation (TG) speed. Click for the model, queue, memory and unload countdown. Choose **‹ Last run** to revisit those speeds, even during a new request. **Now ›** returns to the live view.
 
-Use two Macs running macOS 14 or later, signed in to the same tailnet. Enable MagicDNS and HTTPS certificates, and allow the viewing Mac to reach the inference Mac on TCP 8443. Build from source with a current Xcode or Swift command line toolchain. There are no third-party Swift packages.
+## One installer, either Mac
 
-On **both Macs**, run as the logged-in user.
+Use macOS 14 or later with current Xcode or the Swift command line tools. The installer builds and signs the app locally. No third-party Swift packages are required.
+
+[Download the source](https://github.com/rossinsilico/omlx-remote-monitor/archive/refs/heads/main.zip), unzip it and open **Install.command** on each Mac. You can also install from Terminal.
 
 ```sh
 git clone https://github.com/rossinsilico/omlx-remote-monitor.git
 cd omlx-remote-monitor
-./scripts/build.sh
+./Install.command
 ```
 
-### 1. On the inference Mac
+1. **On the Mac running oMLX**, start oMLX with an API key and local HTTP listener. Open the monitor and select **Monitor this Mac**. The app automatically recognizes an existing relay. Local viewing works without Tailscale.
+2. **To share**, sign in to the same tailnet on both Macs. In the monitor on the first Mac, click the gear and choose **Enable sharing & copy code**. This uses [Tailscale Serve](https://tailscale.com/docs/features/tailscale-serve) on private HTTPS port 8443. Enable MagicDNS and HTTPS certificates and allow the viewing Mac to reach that port. The sharing step uses the Tailscale CLI and `jq`.
+3. **On the other Mac**, paste the code under **Another Mac** and click **Connect**. Transfer it privately. The code is reusable and grants read-only metrics access to anyone who can reach the service. Keep it out of screenshots, logs and Git.
 
-Start oMLX with an API key and a local HTTP listener. The relay reads the port and key from `~/.omlx/settings.json`. The file must belong to you with mode `600`. The setup script uses `jq` and the Tailscale CLI, including the CLI inside Tailscale.app.
+If you prefer one speed display, turn off **Live Activity** in **oMLX → Appearance → Menu Bar Items**. The original oMLX penguin still opens the server controls.
 
-```sh
-./scripts/install-relay.sh
-```
+## What the numbers mean
 
-The script tests the local relay, creates a private Serve route on 8443 and prints the client setup command. It leaves other ports alone. The new monitoring token is in `~/.config/omlx-remote-monitor/relay.token`. Transfer **only this token** privately to the viewing Mac, for example with a password manager. Keep it out of terminal history, screenshots and Git.
+- **Live** adds up active request rates. An em dash means the server didn’t report a rate. The app samples about once a second while a model is loaded and once every five seconds when idle.
+- **Last run** shows generation tokens divided by generation time, excluding prefill. When only live samples are available, the card labels the average as estimated. The relay uses the latest cumulative token count and elapsed generation time, or the mean of valid speed samples if counters are missing. PP is the last measured prefill speed when a completed rate is unavailable.
+- oMLX can finish between polls. When usage history is enabled, the relay can recover an isolated completion by comparing counters. It skips ambiguous batches and overlapping requests. Very short requests can still be missed.
+- Pausing or sleeping suspends polling. The monitor never submits inference requests or loads models.
 
-### 2. On the viewing Mac
+## Privacy and maintenance
 
-Use the hostname printed by the relay installer in place of the example. Paste the monitoring token at the hidden prompt.
+The relay listens on `127.0.0.1:18082`. It uses the port and admin key in the local user’s `~/.omlx/settings.json` (mode `600`) for read-only activity and usage queries. Its only route is authenticated `GET /v1/status`. The [snapshot](Sources/MonitorCore/Snapshot.swift) includes model names and operating metrics. Prompts, responses, request IDs and the admin key stay off the feed.
 
-```sh
-./scripts/install-client.sh mini.example.ts.net
-```
+The monitor stores private files under `~/.config/omlx-remote-monitor/`. The host keeps `relay.token` and a single `last-run.json` with the model name, speeds and estimate flag. The viewing Mac stores its connection in `client.json`. To revoke pairing codes, replace the contents of the private relay token file with a fresh `openssl rand -hex 32` value, refresh the host app and pair again.
 
-If you already host the oMLX dashboard at `https://<host>/admin` on port 443, append `--dashboard` to add a shortcut. The button opens your browser without passing the token.
+The viewer lives in `~/Applications` and the relay in `~/Library/Application Support/oMLX Remote Monitor`. Both start at user login. Quit stops the viewer until you reopen it or sign in again. To upgrade, run the new **Install.command** on both Macs. Existing pairings are preserved. Tested with oMLX 0.8.6rc2.
 
-The app starts in the menu bar. Run this check to print one snapshot without opening another window.
+<details>
+<summary>Command-line setup, checks and disabling startup</summary>
+
+For a headless setup in a logged-in Mac session, run `./scripts/build.sh`, then `./scripts/install-relay.sh` on the host. On the other Mac, build and run `./scripts/install-client.sh mini.example.ts.net` with the hostname printed by the relay installer. Paste the raw monitoring token at the hidden prompt. Append `--dashboard` only if the oMLX dashboard is already served at `https://<host>/admin` on port 443.
+
+Run this check on either Mac to print one snapshot. Run `swift test` with full Xcode for the test suite.
 
 ```sh
 "$HOME/Applications/oMLX Remote Monitor.app/Contents/MacOS/OMLXRemoteMonitor" --check
 ```
 
-## Reading the meter
+If setup fails, check the file permissions, server status, tailnet access rules and `tailscale serve status`. For the Mac app’s bundled CLI, use `/Applications/Tailscale.app/Contents/MacOS/Tailscale`.
 
-- **Idle** means no loaded model is listed. **Ready** means a model is loaded. Monitoring alone does not submit inference requests.
-- **PP** shows prompt progress. **tok/s** sums the generation rates oMLX reports across active requests. The displayed model is the first one in the current phase. Memory is the server's model memory, not total system RAM.
-- The app polls every second while busy, every two seconds when ready and every five seconds when idle. Short requests can finish between samples. Sleep and Pause suspend polling. A connection error clears old rates and retries with a delay of up to one minute.
-
-## What crosses the network
-
-The relay listens on `127.0.0.1:18082` and accepts authenticated `GET /v1/status` only. It reads `/admin/api/activity` locally and returns the [snapshot fields](Sources/MonitorCore/Snapshot.swift) shown above. Treat model names and usage as private. Prompts, completions, request IDs and oMLX credentials stay off this feed. The monitor has no analytics or history database.
-
-The client stores its host and monitoring token in `~/.config/omlx-remote-monitor/client.json` with mode `600`. Anyone who has the token and network access can read metrics. To rotate the token, replace the contents of the private relay token file with a fresh `openssl rand -hex 32` value and run the client installer again. The relay reads the token on each request.
-
-## Maintenance
-
-Each installer sets up its own per-user LaunchAgent. Both users must be logged in. Quit stops the menu app until the next login or manual launch. Rebuild and rerun the relevant installer to update. Builds are ad hoc signed locally. The activity format was tested with oMLX 0.8.6rc2 and may change between versions.
-
-If setup fails, check `tailscale serve status` on the inference Mac, the tailnet access rules and the two private file permissions. An unauthorized response usually means the monitoring token changed. A server error can mean oMLX is stopped or its settings or activity format changed.
-
-To disable automatic startup, run the following on each Mac with `role=relay` on the inference Mac and `role=client` on the viewing Mac. This keeps the files available for recovery.
+To disable automatic startup, run this for `client` on each viewer and `relay` on the host as needed. The files remain available for recovery.
 
 ```sh
 role=client
@@ -71,8 +68,8 @@ launchctl bootout "gui/$(id -u)/$label"
 mv -i "$HOME/Library/LaunchAgents/$label.plist" "$HOME/.config/omlx-remote-monitor/"
 ```
 
-On the inference Mac, confirm 8443 still points to this relay before running `tailscale serve --https=8443 off`. Use `/Applications/Tailscale.app/Contents/MacOS/Tailscale` if the CLI is outside your PATH.
+Confirm port 8443 still points to this relay before disabling its route with `tailscale serve --https=8443 off`.
 
-Run tests with `swift test` using full Xcode. The app installs in `~/Applications` and the relay in `~/Library/Application Support/oMLX Remote Monitor`.
+</details>
 
-Independent community project. [MIT license](LICENSE).
+Independent community project · [MIT license](LICENSE).

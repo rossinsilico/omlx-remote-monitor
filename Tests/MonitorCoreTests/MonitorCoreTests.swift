@@ -67,6 +67,23 @@ final class MonitorCoreTests: XCTestCase {
         XCTAssertThrowsError(try Snapshot.fromActivity(Data(#"{"active_models":{"models":null}}"#.utf8)))
     }
 
+    func testReturningToReadyOrIdleKeepsLastRunAvailableWithoutMaskingStatus() throws {
+        for phase in ["ready", "idle"] {
+            let json = #"{"phase":"\#(phase)","active":0,"queued":0,"lastRun":{"model":"Example-8B","prefillTPS":541.6,"generationTPS":65.14}}"#
+            let value = try JSONDecoder().decode(Snapshot.self, from: Data(json.utf8))
+            XCTAssertEqual(value.menuTitle, phase.capitalized)
+            XCTAssertEqual(value.lastRun?.summary, "Last run · PP 541.6 tok/s · TG avg ≈65.1 tok/s")
+            XCTAssertEqual(value.lastRun?.model, "Example-8B")
+        }
+    }
+
+    func testNewRunAndWaitingStatesNeverShowOldRatesAsLive() throws {
+        let json = #"{"phase":"prefilling","active":1,"queued":0,"prefillTPS":12345,"lastRun":{"model":"Old","generationTPS":98}}"#
+        let value = try JSONDecoder().decode(Snapshot.self, from: Data(json.utf8))
+        XCTAssertEqual(value.menuTitle, "PP")
+        XCTAssertEqual(try activity("").menuTitle, "Idle")
+    }
+
     func testRestrictHostAndToken() throws {
         let good = "mini.sample-tailnet.ts.net"
         let token = String(repeating: "a", count: 64)

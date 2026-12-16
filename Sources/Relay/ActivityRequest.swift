@@ -1,7 +1,7 @@
 import Foundation
 import MonitorCore
 
-struct ActivityRequest {
+struct ActivityRequest: Sendable {
     private struct Settings: Decodable {
         struct Server: Decodable { let port: UInt16 }
         struct Auth: Decodable { let api_key: String }
@@ -26,7 +26,23 @@ struct ActivityRequest {
         self.request = request
     }
 
-    func filteredStatus(using session: URLSession) async throws -> Data {
+    var usageRequest: URLRequest {
+        var usage = request
+        usage.url = URL(string: "/admin/api/usage?range=today", relativeTo: request.url)?.absoluteURL
+        usage.timeoutInterval = 1.5
+        return usage
+    }
+
+    func activity(using session: URLSession) async throws -> ActivitySample {
+        try await ActivitySample(data: Self.load(request, using: session))
+    }
+
+    func usage(using session: URLSession) async -> UsageSample? {
+        guard let data = try? await Self.load(usageRequest, using: session) else { return nil }
+        return try? UsageSample(data: data)
+    }
+
+    private static func load(_ request: URLRequest, using session: URLSession) async throws -> Data {
         let maxBytes = 1_048_576
         let (bytes, response) = try await session.bytes(for: request)
         defer { bytes.task.cancel() }
@@ -38,6 +54,6 @@ struct ActivityRequest {
             guard data.count < maxBytes else { throw HTTPStatus.badGateway }
             data.append(byte)
         }
-        return try JSONEncoder().encode(Snapshot.fromActivity(data))
+        return data
     }
 }

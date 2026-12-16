@@ -1,0 +1,51 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1024" height="1024" viewBox="0 0 128 128">
+  <defs>
+    <linearGradient id="ink" x1="0.18" y1="0" x2="0.8" y2="1">
+      <stop stop-color="#263650"/>
+      <stop offset=".46" stop-color="#0a152b"/>
+      <stop offset="1" stop-color="#030a19"/>
+    </linearGradient>
+    <radialGradient id="aura" cx=".46" cy="1.04" r=".79">
+      <stop stop-color="#167eff" stop-opacity=".52"/>
+      <stop offset=".63" stop-color="#166de9" stop-opacity=".08"/>
+      <stop offset="1" stop-color="#5ecbff" stop-opacity="0"/>
+    </radialGradient>
+    <linearGradient id="rim" x1="0" y1="0" x2=".3" y2="1">
+      <stop stop-color="#c3e6ff" stop-opacity=".65"/>
+      <stop offset=".47" stop-color="#7298b8" stop-opacity=".19"/>
+      <stop offset=".9" stop-color="#47a0ed" stop-opacity=".25"/>
+      <stop offset="1" stop-color="#8ed4ff" stop-opacity=".55"/>
+    </linearGradient>
+    <radialGradient id="coat" cx="0.35" cy="0.04" r="0.93">
+      <stop stop-color="#405b7d"/><stop offset=".62" stop-color="#152944"/><stop offset="1" stop-color="#08152e"/>
+    </radialGradient>
+    <radialGradient id="snow" cx=".44" cy=".3" r=".73">
+      <stop stop-color="#fff"/><stop offset=".63" stop-color="#f2faff"/><stop offset="1" stop-color="#bcdbfb"/>
+    </radialGradient>
+    <linearGradient id="bill" x1="0" y1="0" x2="0" y2="1">
+      <stop stop-color="#ffcd57"/><stop offset="1" stop-color="#ff8124"/>
+    </linearGradient>
+    <linearGradient id="signal" x1=".25" y1="0" x2=".75" y2="1">
+      <stop stop-color="#12c9f5"/><stop offset="1" stop-color="#2162e6"/>
+    </linearGradient>
+    <path id="tile" d="M48 12.5H80C97 12.5 103.2 14.8 109 21.6C114 27.5 115.5 34 115.5 48V80C115.5 97 113.2 103.2 106.4 109C100.5 114 94 115.5 80 115.5H48C31 115.5 24.8 113.2 19 106.4C14 100.5 12.5 94 12.5 80V48C12.5 31 14.8 24.8 21.6 19C27.5 14 34 12.5 48 12.5Z"/>
+  </defs>
+  <use href="#tile" fill="url(#ink)"/>
+  <use href="#tile" fill="url(#aura)" stroke="url(#rim)" stroke-width=".94"/>
+  <ellipse cx="64" cy="104" rx="30" ry="4" fill="#041227" opacity=".42"/>
+  <path fill="url(#coat)" stroke="#6c9bce" stroke-width=".82" d="M33 58C33 37 44 24.5 64 24.5S95 37 95 58C95 71 103 79 105 86Q107 94 99 91L91.6 86.5Q88 99.3 74 101H54Q40 99.3 36.4 86.5L29 91Q21 94 23 86C25 79 33 71 33 58Z"/>
+  <path d="M37 57.5C37 45 44.2 38 53 38C58.5 38 62.2 41 64 45C65.8 41 69.5 38 75 38C83.8 38 91 45 91 57.5C91 66 87.8 69 87.8 75.5C87.8 91 79 98 64 98S40.2 91 40.2 75.5C40.2 69 37 66 37 57.5Z" fill="url(#snow)"/>
+  <g fill="#071a34">
+    <ellipse cx="50.8" cy="55.5" rx="4.1" ry="4.95"/>
+    <ellipse cx="77.2" cy="55.5" rx="4.1" ry="4.95"/>
+  </g>
+  <g fill="white">
+    <circle cx="49.5" cy="53.9" r="1.25"/><circle cx="75.9" cy="53.9" r="1.25"/>
+  </g>
+  <g fill="#ff9885" opacity=".56">
+    <ellipse cx="45.9" cy="63.1" rx="4.25" ry="2.2"/><ellipse cx="82.1" cy="63.1" rx="4.25" ry="2.2"/>
+  </g>
+  <path fill="url(#bill)" d="M57.5 61.5C57.5 58 70.5 58 70.5 61.5C70.5 63.5 66.9 67 64 67S57.5 63.5 57.5 61.5Z"/>
+  <path stroke="url(#signal)" stroke-linecap="round" stroke-width="3.6" d="M53 80V83M58.5 77V86M64 73V90M69.5 76V87M75 80V83"/>
+  <path fill="url(#bill)" d="M40.5 102C40.5 95.4 54 94 58.3 99.9Q61 104.7 53 104.7H45Q40.5 104.7 40.5 102ZM87.5 102C87.5 95.4 74 94 69.7 99.9Q67 104.7 75 104.7H83Q87.5 104.7 87.5 102Z"/>
+</svg>
