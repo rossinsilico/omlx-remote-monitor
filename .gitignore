@@ -1,0 +1,30 @@
+.build/
+.swiftpm/
+dist/
+.DS_Store
+*.token
+*.key
+client.json
+.env*
+xcuserdata/
+
+# Python tools and local test environments
+__pycache__/
+*.py[cod]
+.venv/
+venv/
+.pytest_cache/
+.ruff_cache/
+.mypy_cache/
+*.egg-info/
+.coverage
+
+# Local oMLX settings, logs and signing material
+.omlx/
+settings.json
+*.log
+*.pem
+*.p12
+*.mobileprovision
+*.xcuserstate
+DerivedData/
